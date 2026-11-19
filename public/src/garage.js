@@ -72,7 +72,11 @@ export class Garage {
         <div class="actions"><button class="go"></button><button class="back">К своей</button></div>
         <div class="hint">←→ машина · ↑↓ цвет · <kbd>Enter</kbd> в корзину / поехать · <kbd>G</kbd> выйти</div>
       </div>
-      <div class="strip"></div>`;
+      <div class="car-picker">
+        <button type="button" class="car-step" data-step="-1" aria-label="Предыдущая машина" title="Предыдущая машина">‹</button>
+        <div class="strip"></div>
+        <button type="button" class="car-step" data-step="1" aria-label="Следующая машина" title="Следующая машина">›</button>
+      </div>`;
     document.body.append(el);
     const strip = el.querySelector('.strip');
     for (const key of this.keys) {
@@ -84,20 +88,23 @@ export class Garage {
       card.addEventListener('click', () => this.#pickCar(key));
       strip.append(card);
     }
+    for (const button of el.querySelectorAll('.car-step')) {
+      button.addEventListener('click', () => this.#stepCar(Number(button.dataset.step)));
+    }
     for (const b of el.querySelectorAll('[data-tab]')) b.addEventListener('click', () => { this.tab = b.dataset.tab; this.#render(); });
     el.querySelector('.go').addEventListener('click', () => this.#go());
     el.querySelector('.buy').addEventListener('click', () => this.#buy());
     el.querySelector('.back').addEventListener('click', () => this.#pick(this.paid.model, this.paid.color, this.paid.options));
     addEventListener('keydown', (e) => {
       if (!this.isOpen) return;
-      const i = this.keys.indexOf(this.choice.model), colors = [...MODELS[this.choice.model].colors, ...PAINTS.map((p) => p.key)];
+      const colors = [...MODELS[this.choice.model].colors, ...PAINTS.map((p) => p.key)];
       const ci = Math.max(0, colors.indexOf(this.choice.color));
       if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
-        const k = this.keys[(i + (e.code === 'ArrowRight' ? 1 : -1) + this.keys.length) % this.keys.length];
-        this.#pickCar(k);
+        this.#stepCar(e.code === 'ArrowRight' ? 1 : -1);
       } else if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
         this.#pick(this.choice.model, colors[(ci + (e.code === 'ArrowDown' ? 1 : -1) + colors.length) % colors.length]);
       } else if (e.code === 'Enter') {
+        if (e.target.closest?.('.car-step')) return; // браузер сам нажмёт кнопку в фокусе
         this.#go();
       } else if (e.code === 'Escape') {
         this.close();
@@ -110,6 +117,11 @@ export class Garage {
   // Свободная часть экрана под машину (для камеры, main.js): ширина панели справа и высота ленты снизу, px.
   frame() {
     return { right: this.el.querySelector('.side').offsetWidth, bottom: this.el.querySelector('.strip').offsetHeight };
+  }
+
+  #stepCar(direction) {
+    const index = this.keys.indexOf(this.choice.model);
+    this.#pickCar(this.keys[(index + direction + this.keys.length) % this.keys.length]);
   }
 
   // Другая машина из ленты: своя — с её цветом и деталями, как оставили (looks), чужая — штатная.

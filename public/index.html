@@ -376,10 +376,15 @@
     #garage .back { font: inherit; font-size: 13px; color: #fff; background: rgba(255,255,255,.1); border: 0; border-radius: 10px; padding: 0 12px; cursor: pointer; }
     #garage .back[hidden] { display: none; }
     #garage .hint { font-size: 11px; opacity: .55; margin-top: 8px; text-align: center; }
-    #garage .strip { position: fixed; left: 0; right: var(--side); bottom: 0; height: var(--strip); z-index: 15; display: flex; gap: 8px;
-      align-items: stretch; overflow-x: auto; scroll-snap-type: x proximity; box-sizing: border-box;
+    #garage .car-picker { position: fixed; left: 0; right: var(--side); bottom: 0; height: var(--strip); z-index: 15; display: flex;
+      background: linear-gradient(transparent, rgba(16,19,22,.75) 35%); }
+    #garage .car-step { flex: 0 0 42px; align-self: center; height: 52px; margin: 0 4px; border-radius: 10px;
+      border: 1px solid rgba(255,255,255,.3); background: rgba(20,24,28,.9); color: #fff; font: 32px/1 sans-serif; cursor: pointer; }
+    #garage .car-step:hover, #garage .car-step:focus-visible { color: #ffd23f; border-color: #ffd23f; }
+    body.touch #garage .car-step { display: none; }
+    #garage .strip { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; box-sizing: border-box;
       padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); padding-left: calc(12px + env(safe-area-inset-left));
-      background: linear-gradient(transparent, rgba(16,19,22,.75) 35%); scrollbar-width: none; }
+      scrollbar-width: none; }
     #garage .strip::-webkit-scrollbar { display: none; }
     #garage .card { flex: 0 0 168px; scroll-snap-align: center; text-align: left; color: #fff; font: inherit; background: rgba(20,24,28,.78);
       border: 2px solid rgba(255,255,255,.12); border-radius: 10px; padding: 7px 10px; cursor: pointer; display: flex; flex-direction: column;
