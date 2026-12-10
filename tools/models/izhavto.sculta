@@ -1,0 +1,146 @@
+# Инженерный корпус Ижевского автозавода. Единицы — метры, фасад обращён к -Y (+Z в GLB).
+# Фото: https://iz-article.ru/article/1220/fotografii-izhevskogo-avtozavoda
+# Фото: https://domophoto.ru/photo/192736/?lang=ru
+# Фото Yan.gorev: https://motor.ru/news/lada-izhevsk-production-25-08-2022.htm
+# План: OpenStreetMap ways 546836739 (башня), 397652265 (низкий корпус).
+# Из корня репозитория:
+# npx -y sculta-3d@0.4.6 eval --strict --scene --out public/models/izhavto.glb tools/models/izhavto.sculta
+
+width = 34.4
+depth = 30.6
+floor_pitch = 3.28
+floors = 10
+first_window = 4.65
+tower_top = 36.35
+sign_height = 2.85
+facade_top = tower_top + sign_height
+half_w = width / 2
+half_d = depth / 2
+long_bays = 19
+short_bays = 17
+long_pitch = width / long_bays
+short_pitch = depth / short_bays
+
+podium = box(35.9, 33, 6.05, z0=-4.5)
+  | mat("limestone", color=(0.60, 0.58, 0.55), roughness=0.93)
+entrance = box(31.3, 27.1, 2.9, z0=1.04)
+  | mat("lobby glazing", color=(0.30, 0.40, 0.42), roughness=0.54)
+columns_front = box(1.30, 1.16, 2.9, at=[(i * 4.1, -14.62, 2.49) for i in range(-4, 5)])
+  | mat("limestone", color=(0.60, 0.58, 0.55), roughness=0.93)
+columns_side = box(1.15, 1.3, 2.9, at=[(-16.4, i * 4.22, 2.49) for i in range(-3, 4)])
+  | mat("limestone", color=(0.60, 0.58, 0.55), roughness=0.93)
+entry_doors = box(2.4, 0.13, 2.37, at=[(i * 4.1 + 2.05, -13.6, 2.43) for i in range(-3, 3)])
+  | mat("doors", color=(0.17, 0.24, 0.26), roughness=0.45)
+
+tower = box(width, depth, tower_top - 3.9, z0=3.9)
+  | mat("black enamel glass", color=(0.125, 0.158, 0.188), roughness=0.68)
+roof_band = box(width + 0.28, depth + 0.28, sign_height, z0=tower_top)
+  | mat("silver fascia", color=(0.74, 0.78, 0.8), roughness=0.84)
+
+# Два разных оттенка окон в каждом ряду. Тёмные полосы между рядами остаются видимой частью башни.
+def facade_long(side) = box(width - 0.18, 0.035, 1.73, at=[(0, side * (half_d + 0.013), first_window + 0.92 + floor_pitch * i) for i in range(floors)])
+  | mat("window glass", color=(0.42, 0.53, 0.58), roughness=0.58)
+def facade_short(side) = box(0.035, depth - 0.18, 1.73, at=[(side * (half_w + 0.013), 0, first_window + 0.92 + floor_pitch * i) for i in range(floors)])
+  | mat("window glass", color=(0.42, 0.53, 0.58), roughness=0.58)
+front_windows = facade_long(-1)
+back_windows = facade_long(1)
+west_windows = facade_short(-1)
+east_windows = facade_short(1)
+def reflect_front(x, start) = box(0.92, 0.028, 1.69, at=[(x + 0.08 * i, -half_d - 0.033, first_window + 0.92 + floor_pitch * (start + 2*i)) for i in range(5)])
+  | mat("window highlights", color=(0.55, 0.64, 0.68), roughness=0.52)
+front_reflections_1 = reflect_front(-14.6, 0)
+front_reflections_2 = reflect_front(-9.1, 1)
+front_reflections_3 = reflect_front(-5.3, 0)
+front_reflections_4 = reflect_front(1.6, 1)
+front_reflections_5 = reflect_front(8.7, 0)
+front_reflections_6 = reflect_front(12.8, 1)
+def reflect_west(y, start) = box(0.028, 0.93, 1.69, at=[(-half_w - 0.033, y + 0.08 * i, first_window + 0.92 + floor_pitch * (start + 2*i)) for i in range(5)])
+  | mat("window highlights", color=(0.55, 0.64, 0.68), roughness=0.52)
+west_reflections_1 = reflect_west(-10.2, 1)
+west_reflections_2 = reflect_west(-5.8, 0)
+west_reflections_3 = reflect_west(0.8, 1)
+west_reflections_4 = reflect_west(6.6, 0)
+west_reflections_5 = reflect_west(12.7, 1)
+
+def mullions_long(side) = box(0.095, 0.075, tower_top - 3.87, at=[(-half_w + j * long_pitch, side * (half_d + 0.037), (tower_top + 3.87) / 2) for j in range(long_bays + 1)])
+  | mat("aluminium frames", color=(0.57, 0.60, 0.61), roughness=0.65)
+def mullions_short(side) = box(0.075, 0.095, tower_top - 3.87, at=[(side * (half_w + 0.037), -half_d + j * short_pitch, (tower_top + 3.87) / 2) for j in range(short_bays + 1)])
+  | mat("aluminium frames", color=(0.57, 0.60, 0.61), roughness=0.65)
+front_mullions = mullions_long(-1)
+back_mullions = mullions_long(1)
+west_mullions = mullions_short(-1)
+east_mullions = mullions_short(1)
+def transoms_long(side) = box(width, 0.051, 0.049, at=[(0, side * (half_d + 0.046), first_window + 0.07 + (floor_pitch / 2) * i) for i in range(floors * 2)])
+  | mat("aluminium frames", color=(0.57, 0.60, 0.61), roughness=0.65)
+def transoms_short(side) = box(0.051, depth, 0.049, at=[(side * (half_w + 0.046), 0, first_window + 0.07 + (floor_pitch / 2) * i) for i in range(floors * 2)])
+  | mat("aluminium frames", color=(0.57, 0.60, 0.61), roughness=0.65)
+front_transoms = transoms_long(-1)
+back_transoms = transoms_long(1)
+west_transoms = transoms_short(-1)
+east_transoms = transoms_short(1)
+
+front_ac = box(0.77, 0.35, 0.51, at=[(-6.0, -half_d - 0.19, 13.42), (10.4, -half_d - 0.19, 23.27), (-1.9, -half_d - 0.19, 29.83)])
+  | mat("silver fascia", color=(0.74, 0.78, 0.8), roughness=0.84)
+roof_room = box(8.8, 6.6, 1.35, at=(0, 3.6, facade_top + 0.6))
+  | mat("roof fixtures", color=(0.43, 0.46, 0.47), roughness=0.88)
+antenna_masts = cyl(0.055, 2.7, segs=8, at=[(i * 1.45, 3.1, facade_top + 1.38) for i in range(-2, 3)])
+  | mat("aluminium frames", color=(0.57, 0.60, 0.61), roughness=0.65)
+antenna_panels = box(0.24, 0.16, 1.64, at=[(i * 1.45 + 0.18, 3.1, facade_top + 2.13) for i in range(-2, 3)])
+  | mat("silver fascia", color=(0.74, 0.78, 0.8), roughness=0.84)
+roof_lamps = box(0.065, 1.28, 0.08, at=[(i * 2.05, -half_d - 0.61, facade_top - 0.13) for i in range(-8, 9)])
+  | mat("aluminium frames", color=(0.57, 0.60, 0.61), roughness=0.65)
+side_roof_lamps = box(1.28, 0.065, 0.08, at=[(-half_w - 0.61, i * 2.05, facade_top - 0.13) for i in range(-7, 8)])
+  | mat("aluminium frames", color=(0.57, 0.60, 0.61), roughness=0.65)
+
+wing = box(111, 20, 17.7, at=(36.5, 37, 0.85))
+  | mat("black enamel glass", color=(0.125, 0.158, 0.188), roughness=0.68)
+west_return = box(11.9, 31, 17.7, at=(-24.7, 24.7, 0.85))
+  | mat("black enamel glass", color=(0.125, 0.158, 0.188), roughness=0.68)
+wing_windows = box(110.7, 0.042, 1.75, at=[(36.5, 26.984, 2.26 + 3.03 * i) for i in range(3)])
+  | mat("window glass", color=(0.42, 0.53, 0.58), roughness=0.58)
+west_return_windows = box(0.042, 30.6, 1.75, at=[(-30.66, 24.7, 2.26 + 3.03 * i) for i in range(3)])
+  | mat("window glass", color=(0.42, 0.53, 0.58), roughness=0.58)
+return_face_windows = box(11.7, 0.042, 1.75, at=[(-24.7, 9.18, 2.26 + 3.03 * i) for i in range(3)])
+  | mat("window glass", color=(0.42, 0.53, 0.58), roughness=0.58)
+wing_mullions = box(0.077, 0.072, 9.37, at=[(-18.85 + 2.06 * i, 26.95, 4.94) for i in range(54)])
+  | mat("aluminium frames", color=(0.57, 0.60, 0.61), roughness=0.65)
+west_return_mullions = box(0.072, 0.077, 9.37, at=[(-30.69, 9.3 + 2.045 * i, 4.94) for i in range(16)])
+  | mat("aluminium frames", color=(0.57, 0.60, 0.61), roughness=0.65)
+return_face_mullions = box(0.077, 0.072, 9.37, at=[(-30.5 + 1.94 * i, 9.15, 4.94) for i in range(7)])
+  | mat("aluminium frames", color=(0.57, 0.60, 0.61), roughness=0.65)
+wing_cap = box(111.2, 20.25, 0.25, at=(36.5, 37, 9.8))
+  | mat("roof fixtures", color=(0.43, 0.46, 0.47), roughness=0.88)
+return_cap = box(12.1, 31.2, 0.25, at=(-24.7, 24.7, 9.8))
+  | mat("roof fixtures", color=(0.43, 0.46, 0.47), roughness=0.88)
+link = box(7.7, 7.3, 6.9, at=(-18.2, 12.95, 6.13))
+  | mat("black enamel glass", color=(0.125, 0.158, 0.188), roughness=0.68)
+link_glazing = box(7.6, 0.04, 1.75, at=[(-18.2, 9.286, 5.29 + 3.03 * i) for i in range(2)])
+  | mat("window glass", color=(0.42, 0.53, 0.58), roughness=0.58)
+wing_transoms = box(110.95, 0.045, 0.063, at=[(36.5, 26.948, 1.4 + 1.515 * i) for i in range(6)])
+  | mat("aluminium frames", color=(0.57, 0.60, 0.61), roughness=0.65)
+
+# Невысокий корпус справа от башни и подпорная стенка у пандуса.
+low_hall = box(76, 31, 13.3, at=(55.5, -1.5, -1.85))
+  | mat("limestone", color=(0.60, 0.58, 0.55), roughness=0.93)
+hall_glazing = box(75.8, 0.039, 1.62, at=(55.5, -17.018, 2.57))
+  | mat("black enamel glass", color=(0.125, 0.158, 0.188), roughness=0.68)
+hall_mullions = box(0.11, 0.06, 1.62, at=[(18.5 + 3.15 * i, -17.047, 2.57) for i in range(24)])
+  | mat("aluminium frames", color=(0.57, 0.60, 0.61), roughness=0.65)
+hall_roof = box(76.35, 31.35, 0.4, at=(55.5, -1.5, 4.9))
+  | mat("roof fixtures", color=(0.43, 0.46, 0.47), roughness=0.88)
+hall_vents = box(2.2, 1.46, 0.83, at=[(37 + 8.6 * i, 3.8, 5.5) for i in range(6)])
+  | mat("aluminium frames", color=(0.57, 0.60, 0.61), roughness=0.65)
+ramp_wall = loft([(0, [(3,-20), (35,-20), (35,-19.35), (3,-19.35)]),
+                  (0.63, [(3,-20), (35,-20), (35,-19.35), (3,-19.35)]),
+                  (1.14, [(3,-20), (4,-20), (4,-19.35), (3,-19.35)])])
+  | mat("ramp concrete", color=(0.77, 0.76, 0.71), roughness=0.9)
+
+flag_poles = cyl(0.08, 12, segs=10, at=[(i * 4.4, -28, 5.9) for i in range(-1, 2)])
+  | mat("silver fascia", color=(0.74, 0.78, 0.8), roughness=0.84)
+flag_feet = box(0.95, 0.95, 0.75, at=[(i * 4.4, -28, -0.02) for i in range(-1, 2)])
+  | mat("limestone", color=(0.60, 0.58, 0.55), roughness=0.93)
+def banner(x) = extrude2d([(x,-28.02), (x+0.38,-28.16), (x+0.94,-27.98), (x+1.38,-28.09),
+                         (x+1.38,-28.14), (x+0.94,-28.03), (x+0.38,-28.21), (x,-28.07)], 5.3, 11.6)
+white_flag = banner(-4.4) | mat("white cloth", color=(0.79, 0.83, 0.87), roughness=0.91)
+orange_flag = banner(0) | mat("orange cloth", color=(0.84, 0.39, 0.13), roughness=0.91)
+blue_flag = banner(4.4) | mat("blue cloth", color=(0.18, 0.28, 0.42), roughness=0.91)

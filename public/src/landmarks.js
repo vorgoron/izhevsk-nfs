@@ -6,6 +6,7 @@ import { World } from './world.js';
 import { grandLayout } from './walks.js';
 import { NIGHT, GlowBuilder, glowMaterial } from './night.js';
 import { snowyObject } from './snow.js';
+import { placeIzhavtoDetails } from './izhavto.js';
 
 const lambert = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 // Стекло фонаря: днём чуть светится, ночью — в полную (NIGHT — общий uniform, смена дня и ночи без перекомпиляции).
@@ -3168,7 +3169,7 @@ function toStreet(world, lm, re, fx, fz) {
   return [(best.px - lm.x) / d, (best.pz - lm.z) / d];
 }
 
-export function buildLandmarks(world) {
+export function buildLandmarks(world, izhavto) {
   const group = new THREE.Group();
   const animated = [];
   const markers = []; // { name, x, z, r } для HUD и миникарты
@@ -3281,6 +3282,24 @@ export function buildLandmarks(world) {
       case 'plant': {
         const f = fit(p, 0), t = world.city.landmarks.find((q) => q.key === 'plant_tower') || { x: f.cx, z: f.cz };
         obj = place(plantMain(toLocal(p, f), t.x - f.cx, t.z - f.cz), f.cx, baseY(world, p), f.cz, 0);
+        break;
+      }
+      case 'izhavto': {
+        const [fx, fz] = toStreet(world, lm, /Автозаводская/, 0, 1);
+        const f = fit(p, axisToward(p, fx, fz));
+        if (izhavto) {
+          obj = place(izhavto, f.cx, world.terrain(f.cx, f.cz) + 0.3, f.cz, f.angle);
+          placeIzhavtoDetails(world, obj);
+        } else {
+          obj = place(prism(toLocal(p, f), -1, 39, M.glass), f.cx, baseY(world, p), f.cz, f.angle);
+        }
+        break;
+      }
+      case 'izhavto_wing': {
+        if (!izhavto) {
+          const f = fit(p, 0);
+          obj = place(prism(toLocal(p, f), -1, 8, M.concrete), f.cx, baseY(world, p), f.cz);
+        }
         break;
       }
       case 'station':
@@ -3442,11 +3461,12 @@ export function buildLandmarks(world) {
         break; // только перекраска (в buildBuildings)
     }
     // У стадиона внутри поле; переход УдГУ — над дорогой, стены у него только под башней и порталом (в case).
-    if (p && lm.mode === 'replace' && lm.key !== 'stadium' && lm.key !== 'udsu_bridge') world.addCollider(p);
+    if (p && lm.mode === 'replace' && lm.key !== 'stadium' && lm.key !== 'udsu_bridge'
+        && !(izhavto && lm.key === 'izhavto_wing')) world.addCollider(p);
     if (obj) keep(obj);
     // Корпус завода — под меткой башни; у «Республик» метка одна на очередь.
     // r — радиус контура: метка в HUD меряет расстояние до края, а не до центра.
-    if (lm.key !== 'plant' && !/^respublika.*_/.test(lm.key)) {
+    if (lm.key !== 'plant' && lm.key !== 'izhavto_wing' && !/^respublika.*_/.test(lm.key)) {
       const r = p ? Math.max(...p.map(([x, z]) => Math.hypot(x - lm.x, z - lm.z))) : 0;
       markers.push({ name: lm.name, x: lm.x, z: lm.z, r });
     }

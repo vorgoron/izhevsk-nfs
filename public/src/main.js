@@ -12,6 +12,7 @@ import { Ramps } from './ramps.js';
 import { Boundary } from './boundary.js';
 import { Pickups, NITRO_GIVE } from './pickups.js';
 import { buildLandmarks } from './landmarks.js';
+import { loadIzhavto } from './izhavto.js';
 import { planFootbridges, buildFootbridges } from './footbridges.js';
 import { Sound } from './audio.js';
 import { Radio, STATIONS } from './radio.js';
@@ -134,6 +135,7 @@ async function main() {
     const mb = total ? `${(got / MB).toFixed(1)} / ${(total / MB).toFixed(1)} МБ` : `${(got / MB).toFixed(1)} МБ`;
     progress(0.55 * f, `Загружаю карту… ${mb}`);
   });
+  const izhavtoReady = city.landmarks?.some((lm) => lm.key === 'izhavto') ? loadIzhavto() : null;
   progress(0.58, 'Строю рельеф и дороги…');
   await frame();
   stage('рельеф и дороги');
@@ -198,7 +200,7 @@ async function main() {
   const footbridges = buildFootbridges(world, new THREE.MeshLambertMaterial({ color: '#9a968e' }));
   footbridges.userData.perf = 'мосты';
   scene.add(footbridges);
-  const landmarks = buildLandmarks(world);
+  const landmarks = buildLandmarks(world, await izhavtoReady);
   landmarks.group.userData.perf = 'достопримечательности';
   scene.add(landmarks.group);
   const minimap = new MinimapTiles(world);
