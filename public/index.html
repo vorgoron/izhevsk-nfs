@@ -206,6 +206,13 @@
     #taxi .lbl { opacity: .8; font-size: 14px; margin-right: 6px; }
     #taxi small { opacity: .85; font-size: 13px; }
     #taxi[hidden], body.in-garage #taxi { display: none; }
+    #jubilee-delivery { left: max(14px, env(safe-area-inset-left)); top: 128px; display: grid; gap: 6px;
+      max-width: 46vw; padding: 8px 12px; border-left: 3px solid #ffc168; border-radius: 6px; background: rgba(25,21,17,.88);
+      font-size: 15px; line-height: 1.3; }
+    #jubilee-delivery button { pointer-events: auto; font: inherit; font-weight: 700; color: #242321; cursor: pointer;
+      padding: 8px 10px; border: 0; border-radius: 4px; background: #ffc168; }
+    #jubilee-delivery button:disabled { opacity: .55; cursor: default; }
+    #jubilee-delivery[hidden], body.in-garage #jubilee-delivery, body.in-menu #jubilee-delivery { display: none; }
     /* Выбор длины гонки: N / 🏁 открывает, 1–3 или касание — старт. */
     #race-len { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 20; background: rgba(12,14,16,.82);
       border: 1px solid rgba(255,255,255,.25); border-radius: 14px; padding: 14px 16px; color: #fff; text-align: center; }
@@ -631,6 +638,7 @@
   <div id="drift" class="hud"></div>
   <div id="chase" class="hud"></div>
   <div id="taxi" class="hud" hidden></div>
+  <div id="jubilee-delivery" class="hud" hidden><span></span><button type="button" hidden></button></div>
   <div id="radio-pick"></div>
   <div id="attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">участники OpenStreetMap</a> · рельеф <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> (Mapzen, SRTM)</div>
   <div id="rotate"><div><div style="font-size:56px">📱↻</div>Поверните телефон горизонтально</div></div>

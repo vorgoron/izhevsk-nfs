@@ -43,6 +43,14 @@ function save(choice, looks) {
 // Ключ купленной детали в кошельке.
 export const optionKey = (model, slot, v) => `${model}:${slot}:${v}`;
 
+export function garageOptions(wallet, spec, options) {
+  const picked = pickOptions(spec, options);
+  for (const slot of spec.options) {
+    if (slot.unlock && !wallet?.owns(slot.unlock)) picked[slot.key] = slot.variants[0][0];
+  }
+  return picked;
+}
+
 export class Garage {
   // onChange(model, color, options) — сразу при выборе (меняем машину на глазах); onClose(changed);
   // onUpgrade() — куплено улучшение (пересчитать характеристики); onGear(garage) — поменялось, что показать на
@@ -133,7 +141,7 @@ export class Garage {
 
   // options — только для той же машины; у другой — детали по умолчанию.
   #pick(model, color, options = model === this.choice.model ? this.choice.options : {}) {
-    options = pickOptions(MODELS[model], options);
+    options = garageOptions(this.wallet, MODELS[model], options);
     const same = model === this.choice.model && color === this.choice.color && JSON.stringify(options) === JSON.stringify(this.choice.options);
     if (same) return;
     this.choice = { model, color, options };
@@ -264,7 +272,8 @@ export class Garage {
       : 'Покрытия — металлик, перламутр, хамелеон, плёнки';
     const opts = this.el.querySelector('.opts');
     opts.innerHTML = '';
-    for (const slot of shownOptions(spec)) { // у процедурных машин (или glb не загрузился) — только диски
+    for (const slot of shownOptions(spec)) {
+      if (slot.unlock && !this.wallet?.owns(slot.unlock)) continue;
       const row = document.createElement('div');
       row.className = 'opt';
       row.innerHTML = `<span>${slot.name}</span>`;
@@ -421,7 +430,7 @@ export class Garage {
   // Выбор извне (из аккаунта, account.js): запомнить и показать; машину на сцене меняет вызывающий.
   set({ model, color, options }) {
     if (!MODELS[model]) return false;
-    this.choice = { model, color: color || MODELS[model].colors[0], options: pickOptions(MODELS[model], options || {}) };
+    this.choice = { model, color: color || MODELS[model].colors[0], options: garageOptions(this.wallet, MODELS[model], options || {}) };
     save(this.choice, this.looks);
     this.#render();
     return true;

@@ -4,10 +4,14 @@
 // Размеры — по паспортным, силуэты упрощены.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { carGlows, glowMaterial } from './night.js';
 import { paintMaterial } from './paints.js';
 import { cachedURL } from './cached.js';
+import { JUBILEE_LABEL, JUBILEE_DECAL, JUBILEE_REWARD, jubileeStickerMaterial } from './jubilee-art.js';
+
+export const CORIANDER = '#76624f'; // Игровой оттенок золотисто-коричневой эмали LADA 790.
 
 // ИЖ-27175 (фургон «Ода») отключён: хорошей 3D-модели нет, процедурная не годится.
 // Вернуть — добавить `odavan: ODAVAN` в MODELS (по году — после «Оды»), в MIX (traffic.js) и KINDS (queues.js).
@@ -160,7 +164,7 @@ export const MODELS = {
     windows: [[2, -0.25], [-0.35, -1.15], [-1.25, -2]], frame: '#1a1b1d', doors: [1.15, -0.3, -1.2],
     wheels: { r: 0.29, front: 1.44, rear: -1.46, track: 0.75, rim: 15 },
     bumper: 'paint', bumperH: 0.24, grille: '#17181b', grilleBars: '#c8ccd0', trim: '#1a1b1d', lights: 'rect',
-    colors: ['#e9e9e6', '#a7abb0', '#22324f', '#8c1c1c', '#b8a88a', '#1e1f22', '#3b5f4a', '#5a5f66'],
+    colors: ['#e9e9e6', '#a7abb0', '#22324f', '#8c1c1c', '#b8a88a', '#1e1f22', '#3b5f4a', '#5a5f66', CORIANDER],
     stats: { kmh: 155, t100: 15.4, grip: 0.95, eco: 0.95 }, // 1,6 л, 8 клапанов, 87 л. с.
   },
   vesta: {
@@ -233,9 +237,10 @@ export const MODELS = {
 
 // Исторические названия: каталог AVE https://ave-vk.ru/wp-content/uploads/2020/09/каталог_А5_2020_new2-1.pdf
 // RGB — игровое приближение эмали, не колориметрический эталон.
-export const FACTORY_COLORS = { '#7caec3': 'Сенеж 410', '#ea6b24': 'Апельсин ИЖ-28' };
+const IZH_FACTORY_COLORS = { '#7caec3': 'Сенеж 410', '#ea6b24': 'Апельсин ИЖ-28' };
+export const FACTORY_COLORS = { ...IZH_FACTORY_COLORS, [CORIANDER]: 'Кориандр 790' };
 for (const key of ['m412', 'kabluk', 'pickup', 'kombi']) {
-  MODELS[key].colors.push(...Object.keys(FACTORY_COLORS));
+  MODELS[key].colors.push(...Object.keys(IZH_FACTORY_COLORS));
 }
 
 export const DEFAULT_MODEL = 'm412';
@@ -252,6 +257,7 @@ const STYLE_SLOTS = [
   { key: 'ride', name: 'Подвеска', any: true, variants: [['stock', 'штатная'], ['low', 'ниже на 3 см', 4000], ['slam', 'ниже на 6 см', 8000], ['stance', 'ниже на 10 см', 12000], ['lift', 'выше на 4 см', 5000]] },
   { key: 'tint', name: 'Тонировка', any: true, variants: [['none', 'нет'], ['light', 'лёгкая', 3000], ['dark', 'тёмная', 6000], ['blue', 'синяя', 7000]] },
   { key: 'chrome', name: 'Хром', any: true, variants: [['stock', 'штатный'], ['black', 'чёрный', 3000], ['paint', 'в цвет кузова', 4000]] },
+  { key: 'jubilee', name: 'Наклейка', any: true, unlock: JUBILEE_REWARD, variants: [['none', 'нет'], [JUBILEE_DECAL, JUBILEE_LABEL]] },
 ];
 const RIDE = { stock: 0, low: -0.03, slam: -0.06, stance: -0.1, lift: 0.04 };
 // Посадка — это и пружины: ниже — короче и жёстче, меньше крен, руль острее, сцепление в повороте выше; выше — наоборот.
@@ -409,6 +415,13 @@ function panel(a, b, w, m, t, cabin) {
   const p = (q, s, o) => [q[0] + dz * s + nz * o, q[1] + dy * s + ny * o];
   return prism([p(a, m, -0.01), p(b, -m, -0.01), p(b, -m, t), p(a, m, t)], w);
 }
+
+function rearWindowEdge(cabin) {
+  // У некоторых профилей после стекла есть короткий переход к поясу кузова.
+  const sill = cabin.at(-2)[1] - cabin.at(-1)[1] < 0.15;
+  return sill ? cabin.slice(-3, -1) : cabin.slice(-2);
+}
+
 // Верх/низ кромки многоугольника на данном z.
 function spanAt(poly, z) {
   const ys = [];
@@ -551,7 +564,10 @@ export function vehicleParts(spec, { wheelsInDetail = false, options } = {}) {
   for (const [hi, lo] of spec.windows) detail.push(...plates(clipZ(side, lo, hi), CW / 2 - 0.01, CW / 2 + 0.014).map((g) => [g, glass]));
   const c = spec.cabin;
   detail.push([panel(c[0], c[1], CW - 0.1, 0.06, 0.012, c), glass]);
-  if (!spec.box) detail.push([panel(c[2], c[3], CW - 0.12, 0.06, 0.012, c), glass]);
+  if (!spec.box) {
+    const [top, bottom] = rearWindowEdge(c);
+    detail.push([panel(top, bottom, CW - 0.12, 0.06, 0.012, c), glass]);
+  }
   if (spec.box) {
     const b = spec.box;
     const geo = box(b.width, b.y1 - b.y0, b.from - b.to, 0, (b.y0 + b.y1) / 2, (b.from + b.to) / 2);
@@ -714,6 +730,38 @@ function wheelParts({ r, alloy }, seg) {
 
 // Модель для машины игрока: краска — материалом, колёса — отдельными узлами (крутятся, рулят).
 const wheelMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+// Точки на задних стёклах готовых моделей [x, y, ширина в метрах].
+// У Ларгусов наклейка на одной створке, у «Каблучка» — на глухой двери будки.
+const REAR_STICKER = {
+  m412: [0, 1.15],
+  izh13: [0, 1.21],
+  kabluk: [0.29, 1.26, 0.42],
+  pickup: [0, 1.31],
+  kombi: [0, 1.16],
+  oda: [0, 1.14],
+  largus: [0.24, 1.23, 0.4],
+  vesta: [0, 1.27],
+  elargus: [0.24, 1.24, 0.4],
+  cv1: [0, 1.19],
+};
+
+function rearSticker(key, spec, surface) {
+  const [top, bottom] = rearWindowEdge(spec.cabin);
+  const anchor = spec.mesh || spec.box ? REAR_STICKER[key] : null;
+  const [x, y, width = 0.58] = anchor ?? [0, (top[1] + bottom[1]) / 2];
+  const ray = new THREE.Raycaster(new THREE.Vector3(x, y, -4), new THREE.Vector3(0, 0, 1));
+  const hit = ray.intersectObject(surface, false)[0];
+  if (!hit) return null;
+  const inward = hit.point.clone().sub(hit.face.normal);
+  const axes = new THREE.Matrix4().lookAt(hit.point, inward, new THREE.Vector3(0, 1, 0));
+  const rotation = new THREE.Euler().setFromRotationMatrix(axes);
+  const geometry = new DecalGeometry(surface, hit.point, rotation, new THREE.Vector3(width, width / 4, 0.12));
+  const mesh = new THREE.Mesh(geometry, jubileeStickerMaterial());
+  mesh.name = 'jubilee-sticker';
+  return mesh;
+}
+
 export function buildPlayerModel(key, color, options) {
   const spec = MODELS[key] || MODELS[DEFAULT_MODEL];
   const parts = vehicleParts(spec, { options }), style = pickOptions(spec, options);
@@ -726,6 +774,7 @@ export function buildPlayerModel(key, color, options) {
     new THREE.Mesh(parts.detail, new THREE.MeshLambertMaterial({ vertexColors: true })),
     new THREE.Mesh(parts.lights, new THREE.MeshBasicMaterial({ vertexColors: true })),
   ];
+  const sticker = style.jubilee === JUBILEE_DECAL ? rearSticker(key, spec, meshes[spec.box ? 0 : 1]) : null;
   // Кузов — в своей группе с осью крена на высоте центра крена (колёса не кренятся, см. Car.bodyRoll).
   const body = new THREE.Group(), ROLL_CENTER = 0.45;
   body.position.y = ROLL_CENTER + (RIDE[style.ride] ?? 0); // подвеска: кузов выше/ниже, колёса на месте
@@ -757,6 +806,10 @@ export function buildPlayerModel(key, color, options) {
   g.userData.plateSpots = plateSpots(spec, parts.detail);
   g.userData.mounts = gearMounts(spec, g, meshes.slice(0, 2), parts.length, RIDE[style.ride] ?? 0);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  if (sticker) {
+    sticker.position.y = -ROLL_CENTER;
+    body.add(sticker);
+  }
   // Ночью — ореолы фар и фонарей (свет на дорогу у своей машины — прожектор в main.js).
   const glow = new THREE.Mesh(carGlows(parts.lights), glowMaterial());
   glow.position.y = -ROLL_CENTER;

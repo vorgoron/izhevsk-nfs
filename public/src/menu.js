@@ -36,6 +36,7 @@ export class Menu {
       <button data-act="menu" class="go">Продолжить <kbd>Esc</kbd></button>
       <button data-act="race">Новая гонка <b data-v="race"></b><kbd>N</kbd></button>
       <button data-act="taxi">Такси <b data-v="taxi"></b><kbd>J</kbd></button>
+      <button data-act="jubilee">Юбилейный рейс <b data-v="jubilee"></b></button>
       <button data-act="garage">Автосалон — машины и улучшения <kbd>G</kbd></button>
       <button data-act="map">Карта города <b data-v="nav"></b><kbd>M</kbd></button>
       <button data-act="nitro">Нитро в баллон <b data-v="nitro"></b></button>
@@ -219,12 +220,13 @@ export class Menu {
       lang: s.lang,
       ads: this.adSent ? 'заявка отправлена' : 'оставить заявку',
       taxi: s.taxi,
+      jubilee: s.jubilee,
     };
     s.invite = s.online || s.city;
     s.volume = s.sound && this.volume.get('master') > 0;
     for (const b of this.el.querySelectorAll('[data-v]')) {
       b.textContent = v[b.dataset.v];
-      b.classList.toggle('off', !['camera', 'night', 'season', 'nav', 'fps', 'quality', 'net', 'netShort', 'name', 'room', 'race', 'tricks', 'money', 'nitro', 'account', 'ads', 'taxi'].includes(b.dataset.v) && !s[b.dataset.v]);
+      b.classList.toggle('off', !['camera', 'night', 'season', 'nav', 'fps', 'quality', 'net', 'netShort', 'name', 'room', 'race', 'tricks', 'money', 'nitro', 'account', 'ads', 'taxi', 'jubilee'].includes(b.dataset.v) && !s[b.dataset.v]);
     }
     this.el.querySelector('[data-show="room"]').hidden = s.city;
     for (const b of this.el.querySelectorAll('[data-q]')) b.classList.toggle('off', b.dataset.q !== s.qName);

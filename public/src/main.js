@@ -4,7 +4,7 @@ import { MINIMAP_SCALE, ADVERTISERS } from './build.js';
 import { ChunkManager, MinimapTiles } from './chunks.js';
 import { Car } from './car.js';
 import { MODELS, buildPlayerModel, loadVehicleMeshes, setPlate, disposePlates, setGear } from './vehicles.js';
-import { Garage, loadChoice, defaultChoice, optionKey } from './garage.js';
+import { Garage, garageOptions, loadChoice, defaultChoice, optionKey } from './garage.js';
 import { tuned, ownsCar, grandfather } from './shop.js';
 import { paintOf, paintKey } from './paints.js';
 import { Race, formatTime, LENGTHS } from './race.js';
@@ -13,6 +13,7 @@ import { Boundary } from './boundary.js';
 import { Pickups, NITRO_GIVE } from './pickups.js';
 import { buildLandmarks } from './landmarks.js';
 import { loadIzhavto } from './izhavto.js';
+import { JubileeDelivery } from './jubilee.js';
 import { planFootbridges, buildFootbridges } from './footbridges.js';
 import { Sound } from './audio.js';
 import { Radio, STATIONS } from './radio.js';
@@ -214,18 +215,19 @@ async function main() {
   // Покрытие кузова (paints.js) — своё на каждую машину; обычный цвет — у всех.
   const ownsPaint = ({ model, color }) => !paintOf(color) || wallet.owns(paintKey(model, color));
   if (wallet.fresh) {
-    wallet.grant((MODELS[choice.model].options || []).map((o) => optionKey(choice.model, o.key, choice.options[o.key])));
+    wallet.grant(MODELS[choice.model].options.filter((o) => !o.unlock).map((o) => optionKey(choice.model, o.key, choice.options[o.key])));
   }
   grandfather(wallet, choice.model);
   if (!ownsCar(wallet, choice.model)) choice = { ...defaultChoice(), saved: choice.saved };
   if (!ownsPaint(choice)) choice = { ...choice, color: MODELS[choice.model].colors[0] };
+  choice.options = garageOptions(wallet, MODELS[choice.model], choice.options);
   const model = buildPlayerModel(choice.model, choice.color, choice.options);
   model.userData.perf = 'машина игрока';
   scene.add(model);
   const car = new Car(world, model, tuned(wallet, choice.model));
   // Тюнинг на машине: в гараже — и то, что в корзине, в городе — купленное.
   const showGear = (g) => setGear(car.model, g.isOpen ? g.gear() : tuned(wallet, g.choice.model));
-  const setVehicle = (key, color, options) => {
+  const setVehicle = (key, color, options, loaner = false) => {
     scene.remove(car.model);
     car.model.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); } });
     disposePlates(car.model);
@@ -233,11 +235,13 @@ async function main() {
     setPlate(m, net.name);
     m.userData.perf = 'машина игрока';
     scene.add(m);
-    car.setModel(m, tuned(wallet, key));
+    const stats = tuned(loaner ? null : wallet, key);
+    car.setModel(m, stats);
     sound.setVoice(key);
-    showGear(garage);
+    if (loaner) setGear(m, stats);
+    else showGear(garage);
     net.setVehicle(key, color, options);
-    net.setGear(tuned(wallet, key)); // другим игрокам — только купленное
+    net.setGear(stats); // другим игрокам — только купленное
     nitroFx.attach(m);
     jetFx.attach(m);
     exhaustFx.attach(m);
@@ -257,6 +261,8 @@ async function main() {
   const carShadow = new CarShadow(scene);
   carShadow.fit(car.model);
   const race = new Race(world, scene);
+  const racing = () => race.state === 'running' || race.state === 'countdown';
+  let jubilee = null;
   const ramps = owned('трамплины', () => new Ramps(world, scene));
   const boundary = owned('край карты', () => new Boundary(world, scene));
   const pickups = owned('бонусы гонки', () => new Pickups(world, scene));
@@ -375,6 +381,7 @@ async function main() {
   // Общая гонка: новая (ещё до старта) — встаём в сетку; та же — обновились результаты.
   net.onRace = (v) => {
     if (!v) { race.shared = false; return; }
+    if (jubilee?.driving) return;
     if (race.shared && v.t === race.startAt) return;
     if (v.t <= net.serverNow()) return; // уже стартовала без нас — ждём следующую
     const order = String(v.o).split(','), i = order.indexOf(net.uid);
@@ -557,13 +564,22 @@ async function main() {
     // Сначала выбор длины; N ещё раз — гонка той же длины, что в прошлый раз.
     race: () => {
       resume();
+      if (jubilee?.driving) return notice('Гонка доступна после доставки Ларгуса');
       if (raceLenEl.hidden) { raceLenEl.hidden = false; markLen(); }
       else startRace(raceLen);
     },
     // Такси: заказ — пассажир на остановке рядом; ещё раз — отменить. В гонке заказов нет.
     taxi: () => {
       resume();
-      notice(race.state === 'running' || race.state === 'countdown' ? 'Во время гонки заказов нет' : taxi.toggle(car));
+      if (jubilee?.stage) return notice('Заказ такси доступен после юбилейного рейса');
+      notice(racing() ? 'Во время гонки заказов нет' : taxi.toggle(car));
+    },
+    jubilee: () => {
+      resume();
+      if (!jubilee) return;
+      raceLenEl.hidden = true;
+      if (!racing() && !jubilee.stage) taxi.cancel();
+      jubilee.toggle(racing());
     },
     camera: () => { camMode = (camMode + 1) % 4; cine.shot = null; cine.left = 0; },
     night: () => dayNight.toggle(),
@@ -577,7 +593,11 @@ async function main() {
       fpsCap = FPS_CAPS[(FPS_CAPS.indexOf(fpsCap) + 1) % FPS_CAPS.length];
       try { localStorage.setItem('fps', fpsCap); } catch {}
     },
-    garage: () => { resume(); garage.toggle(); },
+    garage: () => {
+      resume();
+      if (jubilee?.driving) return notice('Автосалон откроется после доставки Ларгуса');
+      garage.toggle();
+    },
     // Большая карта (citymap.js): как меню — пауза.
     map: () => {
       if (garage.isOpen) return;
@@ -605,6 +625,7 @@ async function main() {
     ads: () => { menu.open(); sound.setPaused(true); menu.page('ads'); }, // щит «Место свободно» (build.js)
     // Нитро за деньги: долить баллон, на сколько хватает. Нет нитро — в автосалон.
     nitro: () => {
+      if (jubilee?.driving) return actions.garage();
       if (!car.nitroLevel) { resume(); garage.open(); return; }
       const got = Math.min(1 - car.nitro, Math.max(0, wallet.balance) / PRICES.nitro);
       if (got * PRICES.nitro < 1) return;
@@ -625,6 +646,7 @@ async function main() {
   // В своей комнате — общая гонка: старт отсюда, финиш случайный; придёт всем через базу (net.onRace).
   function startRace(len) {
     raceLenEl.hidden = true;
+    if (jubilee?.driving) return;
     raceLen = len;
     try { localStorage.setItem('raceLen', len); } catch {}
     const p = race.pick(car.pos.x, car.pos.y, len);
@@ -648,6 +670,7 @@ async function main() {
       fullscreen: !!document.fullscreenElement, name: net.name, room: net.room, city: net.room === CITY, online: net.status === 'online',
       players: net.count, netStatus: net.status, copied: !!copied, shared: net.shared,
       money: formatMoney(wallet.balance), hopper: car.hopper > 0, taxi: taxi?.active ? 'отменить заказ' : 'найти пассажира',
+      jubilee: jubilee?.stage ? 'отменить рейс' : 'к автозаводу',
       nitro: !car.nitroLevel ? 'нет баллона' : car.nitro >= 0.999 ? 'полный' : wallet.balance >= 1 ? formatMoney(Math.min((1 - car.nitro) * PRICES.nitro, wallet.balance)) : 'нет денег' }),
     setName: (v) => net.setName(v),
     account: { state: () => account ?? { status: 'out' }, start: () => account.start(), send: (e) => account.send(e), signOut: () => account.signOut() },
@@ -662,13 +685,14 @@ async function main() {
     setVehicle: (v) => {
       if (!MODELS[v.model] || !ownsCar(wallet, v.model)) return;
       if (!ownsPaint(v)) v = { ...v, color: undefined }; // покрытие не куплено на эту машину — обычный цвет
-      if (garage.set(v)) setVehicle(garage.choice.model, garage.choice.color, garage.choice.options);
+      if (garage.set(v) && !jubilee?.driving) setVehicle(garage.choice.model, garage.choice.color, garage.choice.options);
     },
     onChange: () => menu.sync(),
   });
   // Покупки могли приехать из аккаунта — характеристики своей машины пересчитываем.
   wallet.onChange = () => {
     account.save();
+    if (jubilee?.driving) return;
     car.setModel(car.model, tuned(wallet, garage.choice.model));
     showGear(garage);
     net.setGear(tuned(wallet, garage.choice.model));
@@ -686,11 +710,38 @@ async function main() {
     ],
     extra: () => (race.state === 'running' || race.state === 'countdown' ? [{ route: race.route, color: '#ffd23f' }] : []),
     onRoute: (route) => { navRoute = route; offRoute = 0; menu.sync(); },
-    teleport: (x, z) => { respawnAt(x, z); citymap.reroute(); },
+    teleport: (x, z) => {
+      if (jubilee?.driving) return notice('Доставьте Ларгус своим ходом');
+      respawnAt(x, z);
+      citymap.reroute();
+    },
   });
   citymap.onClose = () => { sound.setPaused(menu.isOpen); menu.sync(); };
   taxi = new Taxi(world, scene, citymap, $('taxi'));
   game.taxi = taxi;
+  if (city.landmarks?.some((lm) => lm.key === 'izhavto')) {
+    let ownFuel, ownNitro;
+    jubilee = new JubileeDelivery({
+      world, scene, citymap, car, el: $('jubilee-delivery'), wallet, notice,
+      onPickup: ({ x, z, heading }, color) => {
+        taxi.cancel();
+        raceLenEl.hidden = true;
+        ({ fuel: ownFuel, nitro: ownNitro } = car);
+        car.place(x, z, heading);
+        car.fuel = 1;
+        car.nitro = 0;
+        setVehicle('largus', color, {}, true);
+      },
+      onReturn: () => {
+        car.place(car.pos.x, car.pos.y, car.heading);
+        car.fuel = ownFuel;
+        car.nitro = ownNitro;
+        const { model, color, options } = garage.choice;
+        setVehicle(model, color, options);
+      },
+    });
+    game.jubilee = jubilee;
+  } else menu.el.querySelector('[data-act="jubilee"]').hidden = true;
   game.citymap = citymap;
   $('menu-btn').addEventListener('click', actions.menu);
   $('garage-btn').addEventListener('click', actions.garage);
@@ -1288,7 +1339,7 @@ async function main() {
   function navigate(dt) {
     const t = citymap.target;
     if (!t) return;
-    if (t !== taxi.target && Math.hypot(t.x - car.pos.x, t.z - car.pos.y) < 25) { // у такси «приехали» — taxi.js
+    if (t !== taxi.target && t !== jubilee?.target && Math.hypot(t.x - car.pos.x, t.z - car.pos.y) < 25) {
       citymap.clear();
       notice(`Приехали${t.name ? `: ${t.name}` : ''}`);
       return;
@@ -1405,7 +1456,7 @@ async function main() {
       $('landmark').textContent = near ? near.name : '';
     }
     const banner = $('banner');
-    if (race.state !== 'finished') banner.classList.remove('mini');
+    if (race.state !== 'finished' || jubilee?.driving) banner.classList.remove('mini');
     if (garage.isOpen) {
       banner.classList.remove('show');
     } else if (car.refueling) {
@@ -1429,7 +1480,7 @@ async function main() {
     } else if (race.state === 'running') {
       banner.classList.toggle('show', race.time < 0.8);
       if (race.time < 0.8) banner.textContent = 'ПОЕХАЛИ!';
-    } else if (race.state === 'finished') {
+    } else if (race.state === 'finished' && !jubilee?.driving) {
       const table = standings();
       banner.innerHTML = `ФИНИШ ${formatTime(race.time)}<small>${table || (race.isRecord ? 'новый рекорд!' : `рекорд ${formatTime(race.best)}`)}${race.reward ? ` · +${formatMoney(race.reward)}` : ''}<br>N — новая гонка</small>`;
       banner.classList.toggle('mini', performance.now() - race.finishedAt > FINISH_BIG);
@@ -1450,7 +1501,7 @@ async function main() {
       cw.classList.toggle('over', kmh > cam.cam.lim);
       cw.classList.toggle('fast', kmh > cam.cam.lim + 20); // столько камера штрафует (cameras.js)
     }
-    document.body.classList.toggle('no-race', race.state === 'idle');
+    document.body.classList.toggle('no-race', race.state === 'idle' || !!jubilee?.driving);
     roster();
     $('time').textContent = formatTime(race.time);
     $('cp').textContent = race.checkpoints.length ? `${Math.min(race.next, race.checkpoints.length)}/${race.checkpoints.length}` : '–';
@@ -1726,6 +1777,7 @@ async function main() {
     if (route !== guide.route) guide.set(route, route === navRoute ? '#4ab3ff' : '#ffd23f');
     guide.update(car);
     taxiTick(dt);
+    jubilee?.update(garage.isOpen || racing());
     navigate(dt);
     updateCamera(dt);
     // Дальше конца тумана всё одного цвета с горизонтом — не рисуем: дальняя плоскость = конец тумана
