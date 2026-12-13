@@ -75,6 +75,8 @@ export class ChunkManager {
     group.userData.trees = trees;
     const poles = buildPoleChunk(w, info, this.mats.poles);
     if (poles) detail.add(tag(poles, 'столбы'), ...poles.userData.glow.map((o) => tag(o, 'столбы')));
+    const cables = poles?.userData.cables;
+    if (cables) detail.add((group.userData.cables = tag(cables, 'столбы')));
     const ads = buildBillboardChunk(w, info, this.mats.ads);
     if (ads) group.add(...ads.map((o) => tag(o, 'щиты')));
     if (poles) this.breakables?.addPoles(poles);
@@ -128,6 +130,8 @@ export class ChunkManager {
       const { ci, cj, trees, detail } = group.userData;
       const d = this.#dist(ci, cj, px, pz);
       detail.visible = detail.visible ? d < this.detailFar + 40 : d < this.detailFar;
+      const cables = group.userData.cables;
+      if (cables) cables.visible = d < (cables.visible ? 145 : 115);
       const walks = group.userData.walks;
       if (walks) walks.visible = walks.visible ? d < WALK_FAR + 40 : d < WALK_FAR;
       if (!trees.length) continue;

@@ -131,9 +131,9 @@ export function poleGlowGeometry() {
 // ---------------------------------------------------------------- переключение дня и ночи
 
 const SUMMER_DAY = {
-  hemiSky: '#dfe9f5', hemiGround: '#5a5444', hemi: 1.4,
-  sun: '#fff3dc', sunI: 2.2,
-  fogNear: 250, fogFar: 1600,
+  hemiSky: '#cbdffb', hemiGround: '#635c55', hemi: 1.34,
+  sun: '#ffe9c9', sunI: 2.42,
+  fogNear: 190, fogFar: 1600,
 };
 const SUMMER_NIGHT = {
   hemiSky: '#5a6f9c', hemiGround: '#2a2a33', hemi: 0.55,
@@ -142,8 +142,8 @@ const SUMMER_NIGHT = {
 };
 // Зима (snow.js): пасмурнее и белее — солнце слабее, снег подсвечивает снизу (hemiGround), дымка ближе.
 const WINTER_DAY = {
-  hemiSky: '#e4ebf4', hemiGround: '#aab3c0', hemi: 1.5,
-  sun: '#fff1e2', sunI: 1.7,
+  hemiSky: '#d6e5fc', hemiGround: '#aab3c0', hemi: 1.46,
+  sun: '#ffecd6', sunI: 1.84,
   fogNear: 200, fogFar: 1350,
 };
 const WINTER_NIGHT = {

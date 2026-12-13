@@ -82,6 +82,19 @@ export function buildTerrainChunk(world, info, texSize, renderer) {
   for (const r of data.lines) stroke(r.n.map((i) => world.nodes[i]), r.w + 0.6, '#3b3c3e');
   for (const r of data.rails) stroke(r.p, r.k === 'tram' ? 2.4 : 3.2, '#4d4038');
 
+  // Контактные тени в подложке. Два общих штриха вместо отдельных мешей и размытия.
+  g.beginPath();
+  for (const b of data.buildings) ring(b.p);
+  for (const f of data.fences) {
+    g.moveTo(tx(f.p[0][0]), tz(f.p[0][1]));
+    for (let i = 1; i < f.p.length; i++) g.lineTo(tx(f.p[i][0]), tz(f.p[i][1]));
+  }
+  for (const [width, alpha] of [[2.6, 0.12], [0.95, 0.24]]) {
+    g.lineWidth = width * sx;
+    g.strokeStyle = `rgba(18,21,29,${alpha})`;
+    g.stroke();
+  }
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -200,32 +213,57 @@ function asphaltTexture(key, renderer, winter = false) {
       g.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), H);
     }
   } else {
-  g.fillStyle = dirt ? '#7a6a52' : '#3a3b3d';
-  g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 5000; i++) {
-    const v = 40 + Math.random() * 40;
-    g.fillStyle = dirt ? `rgba(${v + 70},${v + 55},${v + 30},0.55)` : `rgba(${v},${v},${v},0.5)`;
-    g.fillRect(Math.random() * W, Math.random() * H, dirt ? 2.5 : 1.5, dirt ? 2.5 : 1.5);
-  }
-  if (dirt) { // колеи
-    g.fillStyle = 'rgba(70,58,42,0.35)';
-    for (const u of [0.28, 0.72]) g.fillRect(u * W - 14, 0, 28, H);
-  }
-  if (key !== 'plain' && !dirt) {
-    const [left, right, ow] = key.split('/').map(Number);
-    const n = left + right;
-    g.fillStyle = '#d8d8d0';
-    const line = (u, w = 4) => g.fillRect(u * W - w / 2, 0, w, H);
-    const dash = (u, w = 4) => g.fillRect(u * W - w / 2, 0, w, H / 2);
-    line(0.02); line(0.98); // края
-    for (let i = 1; i < n; i++) {
-      const u = 0.02 + (0.96 * i) / n;
-      if (!ow && i === left) {
-        if (n >= 4) { line(u - 0.012, 3); line(u + 0.012, 3); } // двойная сплошная
-        else dash(u);
-      } else dash(u, 3);
+    let seed = 7949;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    g.fillStyle = dirt ? '#7a6a52' : '#3a3b3d';
+    g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 5000; i++) {
+      const v = 40 + rnd() * 40;
+      g.fillStyle = dirt ? `rgba(${v + 70},${v + 55},${v + 30},0.55)` : `rgba(${v},${v},${v},0.5)`;
+      g.fillRect(rnd() * W, rnd() * H, dirt ? 2.5 : 1.5, dirt ? 2.5 : 1.5);
     }
-  }
+    if (dirt) { // колеи
+      g.fillStyle = 'rgba(70,58,42,0.35)';
+      for (const u of [0.28, 0.72]) g.fillRect(u * W - 14, 0, 28, H);
+    }
+    if (key !== 'plain' && !dirt) {
+      const [left, right, ow] = key.split('/').map(Number);
+      const n = left + right;
+      // Плавные полосы наката и пыль вдоль кромок. Рисунок замыкается по длине дороги.
+      const wear = g.createLinearGradient(0, 0, W, 0);
+      wear.addColorStop(0, 'rgba(170,150,116,.38)');
+      wear.addColorStop(.02, 'rgba(170,150,116,.14)');
+      for (let lane = 0; lane < n; lane++) {
+        const stop = (u, a) => wear.addColorStop(.02 + .96 * (lane + u) / n, `rgba(13,17,23,${a})`);
+        stop(.05, 0); stop(.26, .24); stop(.47, 0);
+        stop(.53, 0); stop(.74, .24); stop(.95, 0);
+      }
+      wear.addColorStop(.98, 'rgba(170,150,116,.14)');
+      wear.addColorStop(1, 'rgba(170,150,116,.38)');
+      g.fillStyle = wear;
+      g.fillRect(0, 0, W, H);
+      // Неброский шов ремонта — крупная заплата выдала бы короткий повтор текстуры.
+      g.strokeStyle = 'rgba(12,14,18,.32)';
+      g.beginPath();
+      let x = W * (.15 + rnd() * .7);
+      g.moveTo(x, 32);
+      for (let y = 40; y < 104; y += 4) g.lineTo(x += rnd() * 6 - 3, y);
+      g.stroke();
+      g.fillStyle = '#cccac0';
+      const line = (u, w = 4) => g.fillRect(u * W - w / 2, 0, w, H);
+      const dash = (u, w = 4) => g.fillRect(u * W - w / 2, 0, w, H / 2);
+      line(0.02); line(0.98); // края
+      for (let i = 1; i < n; i++) {
+        const u = 0.02 + (0.96 * i) / n;
+        if (!ow && i === left) {
+          if (n >= 4) { line(u - 0.012, 3); line(u + 0.012, 3); } // двойная сплошная
+          else dash(u);
+        } else dash(u, 3);
+      }
+      // Сколы краски и мелкие тёмные вкрапления.
+      g.fillStyle = 'rgba(48,49,51,.46)';
+      for (let i = 0; i < 1600; i++) g.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2, 1 + rnd() * 3);
+    }
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = THREE.ClampToEdgeWrapping;
@@ -1015,12 +1053,29 @@ const raw = (x, y, w, h) => rawMask.fillRect(x, y, w, h);
 // (facadeMaterial): какое горит — решает хеш окна, а не атлас, иначе горел бы целый столбец.
 function glass(g, x, y, w, h, rnd, { mull = true, sill = true, frame = '#f4f4f0' } = {}) {
   const sh = 45 + rnd() * 40;
+  // Углубление рамы, следы воды под отливом. Маски стекла и ночного света не меняются.
+  shade(g, .14, x - 5, y - 5, w + 10, h + 11);
+  if (sill) {
+    const drip = g.createLinearGradient(0, y + h + 7, 0, y + h + 31);
+    drip.addColorStop(0, 'rgba(42,36,29,.26)');
+    drip.addColorStop(1, 'rgba(42,36,29,0)');
+    g.fillStyle = drip;
+    g.fillRect(x - 5, y + h + 7, w + 10, 9);
+    for (const edge of [x - 3, x + w - 2]) g.fillRect(edge, y + h + 7, 5, 24);
+  }
   raw(x - 3, y - 3, w + 6, h + 6);
   g.fillStyle = frame;
   g.fillRect(x - 3, y - 3, w + 6, h + 6);
   g.fillStyle = `rgb(${sh * 0.8},${sh},${sh * 1.15})`;
   g.fillRect(x, y, w, h);
   glassMask.fillRect(x, y, w, h);
+  shade(g, .32, x, y, w, 5);
+  shade(g, .23, x, y, 4, h);
+  if (mull && sh > 62) {
+    g.fillStyle = 'rgba(211,204,182,.24)';
+    g.fillRect(x + 4, y, w * .14, h);
+    g.fillRect(x + w * .81, y, w * .16, h);
+  }
   g.fillStyle = 'rgba(255,255,255,0.18)'; // блик сверху
   g.fillRect(x, y, w, h * 0.3);
   g.fillStyle = frame;
@@ -1200,6 +1255,13 @@ function facadeAtlas(renderer) {
       g.fillStyle = '#ffffff';
       g.fillRect(0, 0, FA.W, FA.R);
       f.draw(g, ground, rnd);
+      if (ground) {
+        const base = g.createLinearGradient(0, FA.R - 32, 0, FA.R);
+        base.addColorStop(0, 'rgba(23,22,23,0)');
+        base.addColorStop(1, 'rgba(23,22,23,.4)');
+        g.fillStyle = base;
+        g.fillRect(0, FA.R - 32, FA.W, 32);
+      }
       g.restore();
       rawMask.restore();
       glassMask.restore();
@@ -1937,7 +1999,7 @@ export function poleMaterials() {
       .replace('#include <common>', '#include <common>\nuniform float uNight;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1.0, 0.85, 0.6) * 1.6 * uNight * step(0.7, vColor.r);');
   };
-  return { geo, mat, glowGeo: poleGlowGeometry() };
+  return { geo, mat, glowGeo: poleGlowGeometry(), cable: new THREE.LineBasicMaterial({ color: '#41434a' }) };
 }
 
 const POLE_STEP = { primary: 32, secondary: 34, tertiary: 36, residential: 42, unclassified: 42 }; // м вдоль улицы
@@ -1960,19 +2022,54 @@ function prefixOf(world, road) {
   return pre;
 }
 
+// Один набор линий на квадрат. При падении опоры схлопываем только примыкающие
+// пролёты (и восстанавливаем, когда обе опоры снова стоят).
+function poleCables(spots, spans, material) {
+  const pos = [], indices = [], links = new Map(), down = new Set();
+  for (const [a, b] of spans) {
+    const [x, y, z] = spots[a], [bx, by, bz] = spots[b];
+    const first = pos.length / 3, start = indices.length;
+    for (let i = 0; i <= 4; i++) {
+      const t = i / 4;
+      pos.push(x + (bx - x) * t, y + 8.15 + (by - y) * t - 3 * t * (1 - t), z + (bz - z) * t);
+      if (i) indices.push(first + i - 1, first + i);
+    }
+    const span = { a, b, first, start };
+    for (const id of [a, b]) {
+      if (!links.has(id)) links.set(id, []);
+      links.get(id).push(span);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(indices);
+  const lines = new THREE.LineSegments(geo, material);
+  lines.userData.setDown = (id, fallen) => {
+    if (!links.has(id)) return;
+    if (fallen) down.add(id); else down.delete(id);
+    for (const { a, b, first, start } of links.get(id)) {
+      const hidden = down.has(a) || down.has(b);
+      for (let i = 0; i < 8; i++) geo.index.setX(start + i, hidden ? first : indices[start + i]);
+    }
+    geo.index.needsUpdate = true;
+  };
+  return lines;
+}
+
 // Столбы квадрата: вдоль улиц с шагом от начала всей улицы, поэтому на стыке квадратов ряд не
 // сбивается. Односторонняя — справа по ходу, широкая двусторонняя — с обеих сторон,
 // остальные — с одной стороны (какой — по улице). Не на мостах, в тоннелях, воде, домах, рельсах.
 export function buildPoleChunk(world, info, mats) {
   const { data } = info;
   const { free, inBuilding } = spotChecks(world, data);
-  const spots = [];
+  const spots = [], spans = [];
   for (const { road, from, to } of data.runs) {
     const step = POLE_STEP[road.k];
     if (!step || road.br || road.tu) continue;
     const pre = prefixOf(world, road);
     const total = pre[pre.length - 1], h = road.n[0] * 2654435761 >>> 0;
     const sides = road.ow ? [1] : road.w >= 14 ? [1, -1] : [h & 1 ? 1 : -1];
+    const prev = []; // последняя опора каждой стороны этого участка улицы
     const phase = (h % 1000) / 1000 * step;
     for (let i = from + 1; i <= to; i++) {
       const [ax, az] = world.nodes[road.n[i - 1]], [bx, bz] = world.nodes[road.n[i]];
@@ -1994,6 +2091,12 @@ export function buildPoleChunk(world, info, mats) {
           if ((nr && nr.d < 0.6) || world.isWater(x, z) || !free(x, z) || inBuilding(x, z)) continue;
           const y = world.terrain(x, z);
           if (world.ground(x, z) > y + 2) continue; // под настилом путепровода
+          const last = prev[side + 1];
+          if (last && s - last.s < step + 1 && last.dx * dx + last.dz * dz > .94) {
+            const [lx, ly, lz] = spots[last.id];
+            if (Math.abs(y - ly) < 5 && !inBuilding((lx + x) / 2, (lz + z) / 2)) spans.push([last.id, spots.length]);
+          }
+          prev[side + 1] = { id: spots.length, s, dx, dz };
           spots.push([x, y, z, Math.atan2(dx * side, dz * side)]); // консоль — к дороге
         }
       }
@@ -2018,6 +2121,7 @@ export function buildPoleChunk(world, info, mats) {
   });
   glow.frustumCulled = pool.frustumCulled = false;
   mesh.userData.glow = [glow, pool];
+  if (spans.length) mesh.userData.cables = poleCables(spots, spans, mats.cable);
   return mesh;
 }
 
