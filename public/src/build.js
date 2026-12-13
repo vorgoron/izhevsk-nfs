@@ -17,6 +17,43 @@ const BASE_GROUND = '#77795f';
 
 // ---------------------------------------------------------------- земля
 
+// Бесшовная подложка травы. Четыре маленьких образца остаются на CPU, на GPU
+// попадает только готовая текстура земли. Пятна пересекают границы квадратов.
+const grassTiles = new Map();
+function grassPattern(g, color, sx, sz, x0, z0) {
+  const size = 256, metres = 144;
+  if (!grassTiles.has(color)) {
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = size;
+    const ctx = tile.getContext('2d');
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, size, size);
+    let seed = 4937;
+    const rnd = () => ((seed = seed * 16807 % 2147483647) / 2147483647);
+    // Большие тёмные и сухие пятна, затем мелкая неоднородность поверх.
+    for (let i = 0; i < 520; i++) {
+      const x = rnd() * size, y = rnd() * size;
+      const r = i < 90 ? 9 + rnd() * 28 : 1 + rnd() * 6;
+      const tint = rnd() < .55 ? '50,69,35' : '186,154,91';
+      for (const u of [x, x < r ? x + size : x - size]) {
+        if (u + r < 0 || u - r > size) continue;
+        for (const v of [y, y < r ? y + size : y - size]) {
+          if (v + r < 0 || v - r > size) continue;
+          const grad = ctx.createRadialGradient(u, v, 0, u, v, r);
+          grad.addColorStop(0, `rgba(${tint},.38)`);
+          grad.addColorStop(1, `rgba(${tint},0)`);
+          ctx.fillStyle = grad;
+          ctx.fillRect(u - r, v - r, 2 * r, 2 * r);
+        }
+      }
+    }
+    grassTiles.set(color, tile);
+  }
+  const pattern = g.createPattern(grassTiles.get(color), 'repeat');
+  pattern.setTransform(new DOMMatrix([sx * metres / size, 0, 0, sz * metres / size, -x0 * sx, -z0 * sz]));
+  return pattern;
+}
+
 // Квадрат земли: своя текстура-подложка (вода, парки, площади, тропинки, асфальт под дорогами)
 // и меш ровно по узлам сетки рельефа — соседние квадраты стыкуются без щелей.
 export function buildTerrainChunk(world, info, texSize, renderer) {
@@ -26,7 +63,8 @@ export function buildTerrainChunk(world, info, texSize, renderer) {
   canvas.width = canvas.height = texSize;
   const sx = texSize / W, sz = texSize / H;
   const g = canvas.getContext('2d');
-  g.fillStyle = BASE_GROUND;
+  const grass = (color) => grassPattern(g, color, sx, sz, x0, z0);
+  g.fillStyle = grass(BASE_GROUND);
   g.fillRect(0, 0, texSize, texSize);
   // Немного шума, чтобы земля не была пластиковой (детерминированно по квадрату).
   let seed = (info.ci * 7919 + info.cj * 104729) % 2147483647 || 1;
@@ -42,11 +80,12 @@ export function buildTerrainChunk(world, info, texSize, renderer) {
     g.closePath();
   };
   // Участки уже отсортированы по площади (fetch_city.py): большие (пруд, лес) снизу.
+  const lawns = { park: grass(AREA_COLORS.park), grass: grass(AREA_COLORS.grass) };
   for (const a of data.areas) {
     g.beginPath();
     ring(a.p);
     for (const h of a.holes || []) if (h.length > 2) ring(h);
-    g.fillStyle = AREA_COLORS[a.k];
+    g.fillStyle = lawns[a.k] ?? AREA_COLORS[a.k];
     g.fill('evenodd');
   }
   // Открытые парковки — асфальтом, под белую разметку (parkings.js).
@@ -70,13 +109,17 @@ export function buildTerrainChunk(world, info, texSize, renderer) {
   };
   for (const w of data.waterways) stroke(w.p, w.w, AREA_COLORS.water); // речки и ручьи
   // Газон между проезжей частью и тротуаром (SIDEWALK, world.js) на крупных улицах.
+  const verge = grass('#62793f');
   for (const r of data.lines) {
     const sw = !r.br && !r.tu && SIDEWALK[r.k];
-    if (sw?.[0]) stroke(r.n.map((i) => world.nodes[i]), r.w + 2 * sw[0], '#62793f');
+    if (sw?.[0]) stroke(r.n.map((i) => world.nodes[i]), r.w + 2 * sw[0], verge);
   }
   // Тропы — на текстуре; плитка и тротуары — геометрией (buildWalkChunk), здесь под ней узкая полоса тем же
   // цветом: видна только издали, где меш дорожек уже спрятан.
-  for (const p of data.paths) if (p.k === 't') stroke(p.p, p.w, '#a39b88');
+  for (const p of data.paths) if (p.k === 't') {
+    stroke(p.p, p.w + 1.4, 'rgba(156,130,87,.4)');
+    stroke(p.p, p.w, '#a39b88');
+  }
   for (const s of world.walks.chunk(info.ci, info.cj)) stroke([[s.ax, s.az], [s.bx, s.bz]], Math.max(0.6, 2 * s.h - 1), s.strip.k === 'c' ? '#46484b' : '#a9a59c');
   // Асфальт под дорожными мешами закрывает щели на перекрёстках; пути — поверх него.
   for (const r of data.lines) stroke(r.n.map((i) => world.nodes[i]), r.w + 0.6, '#3b3c3e');
@@ -2773,12 +2816,26 @@ export function stopMaterials(renderer) {
     part(new THREE.BoxGeometry(0.08, PAV.h, 0.08).translate(x, 0.12 + PAV.h / 2, z), '#3f6e8c')));
   // Площадка — отдельно: снесённый павильон падает, а она остаётся.
   const base = part(new THREE.BoxGeometry(4.6, 0.5, 2.4).translate(0, -0.13, 0.15), '#a19d93'); // низ — в склон
+  // Урна остаётся на плите в дальнем углу, вне прохода и скамьи.
+  const bin = [
+    part(new THREE.CylinderGeometry(.21, .17, .64, 8).translate(-1.62, .44, -.4), '#36565c'),
+    part(new THREE.CylinderGeometry(.225, .225, .055, 8).translate(-1.62, .78, -.4), '#859298'),
+    part(new THREE.CircleGeometry(.18, 8).rotateX(-Math.PI / 2).translate(-1.62, .81, -.4), '#1d2629'),
+  ];
+  // Расписание на задней стенке. Цветные полосы вместо мелкого текста и новой текстуры.
+  const notice = (w, h, y, z, color) => part(new THREE.PlaneGeometry(w, h).translate(1.45, y, z), color);
   const frame = mergeGeos([
     ...posts,
     part(new THREE.BoxGeometry(4.3, 0.12, 1.95).translate(0, 2.68, 0.05), '#2e3840'), // крыша
     part(new THREE.BoxGeometry(4.3, 0.26, 0.05).translate(0, 2.6, 1.04), '#2c5d8f'),  // синий козырёк
     ...[0.35, 2.52].map((y) => part(new THREE.BoxGeometry(3.9, 0.06, 0.05).translate(0, y, PAV.back), '#3f6e8c')),
     part(new THREE.BoxGeometry(2.6, 0.05, 0.38).translate(0, 0.55, -0.5), '#8a5a35'), // скамья
+    ...[.78, .94].map((y) => part(new THREE.BoxGeometry(2.6, .135, .05).translate(0, y, -.67), '#99663b')),
+    ...[-1.1, 1.1].map((x) => part(new THREE.BoxGeometry(.05, .47, .05).translate(x, .78, -.71), '#3a3f44')),
+    part(new THREE.BoxGeometry(.66, .87, .055).translate(1.45, 1.62, -.7), '#304657'),
+    notice(.59, .8, 1.62, -.666, '#eae6d9'),
+    notice(.59, .14, 1.95, -.66, '#286caa'),
+    ...[1.78, 1.63, 1.48, 1.33].map((y) => notice(.47, .042, y, -.66, '#56626b')),
     ...[-1.1, 1.1].map((x) => part(new THREE.BoxGeometry(0.06, 0.43, 0.3).translate(x, 0.335, -0.5), '#3a3f44')),
   ], ['color']);
   const glass = mergeGeos([
@@ -2786,7 +2843,7 @@ export function stopMaterials(renderer) {
     ...[-1.95, 1.95].map((x) => new THREE.BoxGeometry(0.02, 2.1, 1.35).translate(x, 1.43, -0.06)),
   ]);
   return {
-    base: mergeGeos([base], ['color']), frame, glass,
+    base: mergeGeos([base, ...bin], ['color']), frame, glass,
     // Стойка с заглушкой и щиток-пластина (кромка серая), лицо — отдельной плоскостью с каждой стороны.
     post: mergeGeos([
       part(new THREE.CylinderGeometry(0.04, 0.045, 2.9, 8).translate(0, 1.35, 0), '#8d9196'),
